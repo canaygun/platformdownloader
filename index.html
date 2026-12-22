@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>İndir: video indirici</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;900&display=swap">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Archivo, Arial, sans-serif; background: #fff; color: #000;
+         min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  main { width: 100%; max-width: 720px; }
+  h1 { font-size: clamp(2rem, 7vw, 3.6rem); font-weight: 900; line-height: 1.05; margin-bottom: 32px; }
+  .platforms { display: grid; grid-template-columns: repeat(4, 1fr); border: 3px solid #000; }
+  .platforms button { border: 0; border-right: 3px solid #000; background: #fff; color: #000;
+         padding: 24px 8px; cursor: pointer; font: 600 .95rem Archivo, Arial, sans-serif; }
+  .platforms button:last-child { border-right: 0; }
+  .platforms i { display: block; font-size: 2.4rem; margin-bottom: 10px; }
+  .platforms button:hover { background: #e8e8e8; }
+  .platforms button[aria-pressed="true"] { background: #000; color: #fff; }
+  #panel { background: #000; color: #fff; padding: 24px; }
+  label { display: block; font-weight: 600; margin-bottom: 12px; }
+  input { width: 100%; padding: 16px; font: inherit; border: 2px solid #fff; background: #fff; color: #000; }
+  #download { width: 100%; margin-top: 12px; padding: 16px; font: 900 1.1rem Archivo, Arial, sans-serif;
+         background: #000; color: #fff; border: 2px solid #fff; cursor: pointer; }
+  #download:hover { background: #fff; color: #000; }
+  #download:disabled { opacity: .6; cursor: wait; }
+  #status { margin-top: 14px; min-height: 1.4em; }
+  .note { margin-top: 16px; font-size: .85rem; }
+  :focus-visible { outline: 4px solid #777; outline-offset: 2px; }
+  @media (max-width: 520px) {
+    .platforms { grid-template-columns: repeat(2, 1fr); }
+    .platforms button:nth-child(2) { border-right: 0; }
+    .platforms button:nth-child(-n+2) { border-bottom: 3px solid #000; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hangi platformdan video indirmek istiyorsun?</h1>
+
+  <div class="platforms">
+    <button type="button" data-p="youtube" aria-pressed="false"><i class="fa-brands fa-youtube"></i>YouTube</button>
+    <button type="button" data-p="instagram" aria-pressed="false"><i class="fa-brands fa-instagram"></i>Instagram</button>
+    <button type="button" data-p="x" aria-pressed="false"><i class="fa-brands fa-x-twitter"></i>X</button>
+    <button type="button" data-p="pinterest" aria-pressed="false"><i class="fa-brands fa-pinterest"></i>Pinterest</button>
+  </div>
+
+  <form id="panel" hidden>
+    <label for="url" id="label"></label>
+    <input id="url" type="url" required placeholder="URL yapıştır">
+    <button id="download" type="submit">İndir</button>
+    <p id="status" role="status"></p>
+  </form>
+
+  <p class="note">Yalnızca kendi videolarını veya indirme izni olan içerikleri indir.</p>
+</main>
+
+<script>
+  const names = { youtube: "YouTube", instagram: "Instagram", x: "X", pinterest: "Pinterest" };
+  const $ = id => document.getElementById(id);
+  const buttons = document.querySelectorAll("[data-p]");
+  let platform = null;
+
+  buttons.forEach(btn => btn.addEventListener("click", () => {
+    platform = btn.dataset.p;
+    buttons.forEach(b => b.setAttribute("aria-pressed", b === btn));
+    $("panel").hidden = false;
+    $("label").textContent = names[platform] + " video bağlantısı";
+    $("url").value = "";
+    $("status").textContent = "";
+    $("url").focus();
+  }));
+
+  $("panel").addEventListener("submit", async e => {
+    e.preventDefault();
+    $("download").disabled = true;
+    $("status").textContent = "Video hazırlanıyor, bu biraz sürebilir...";
+    try {
+      const res = await fetch("/api/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ platform, url: $("url").value.trim() })
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "İndirme başarısız oldu.");
+      }
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = decodeURIComponent(res.headers.get("X-Filename") || "video.mp4");
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      $("status").textContent = "Video indirildi.";
+    } catch (err) {
+      $("status").textContent = err instanceof TypeError
+        ? "Sunucuya ulaşılamadı. app.py çalışıyor mu?"
+        : err.message;
+    } finally {
+      $("download").disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
